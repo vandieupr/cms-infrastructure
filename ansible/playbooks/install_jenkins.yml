@@ -1,0 +1,101 @@
+---
+- name: Install Jenkins Master
+  hosts: jenkins_master
+  become: yes
+
+  tasks:
+    - name: Update system packages
+      dnf:
+        name: "*"
+        state: latest
+
+    - name: Install Java 21
+      dnf:
+        name: java-21-amazon-corretto
+        state: present
+
+    - name: Set Java 21 as default
+      shell: |
+        update-alternatives --set java /usr/lib/jvm/java-21-amazon-corretto.x86_64/bin/java
+      ignore_errors: yes
+
+    - name: Install Docker
+      dnf:
+        name: docker
+        state: present
+
+    - name: Start and enable Docker
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Add ec2-user to docker group
+      user:
+        name: ec2-user
+        groups: docker
+        append: yes
+
+    - name: Add Jenkins repo
+      get_url:
+        url: https://pkg.jenkins.io/redhat-stable/jenkins.repo
+        dest: /etc/yum.repos.d/jenkins.repo
+        force: yes
+
+    - name: Import Jenkins GPG key
+      rpm_key:
+        state: present
+        key: https://pkg.jenkins.io/redhat-stable/jenkins.io-2023.key
+
+    - name: Install Jenkins
+      dnf:
+        name: jenkins
+        state: present
+
+    - name: Add jenkins user to docker group
+      user:
+        name: jenkins
+        groups: docker
+        append: yes
+
+    - name: Set JAVA_HOME for Jenkins
+      lineinfile:
+        path: /etc/sysconfig/jenkins
+        line: 'JAVA_HOME=/usr/lib/jvm/java-21-amazon-corretto.x86_64'
+        create: yes
+
+    - name: Restart Jenkins
+      systemd:
+        name: jenkins
+        state: restarted
+        enabled: yes
+        daemon_reload: yes
+
+    - name: Wait for Jenkins to start
+      wait_for:
+        port: 8080
+        delay: 15
+        timeout: 120
+
+    - name: Install kubectl
+      get_url:
+        url: https://dl.k8s.io/release/v1.35.0/bin/linux/amd64/kubectl
+        dest: /usr/local/bin/kubectl
+        mode: '0755'
+
+    - name: Install Helm
+      shell: |
+        curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      args:
+        creates: /usr/local/bin/helm
+
+    - name: Get Jenkins initial admin password
+      command: cat /var/lib/jenkins/secrets/initialAdminPassword
+      register: jenkins_password
+      retries: 5
+      delay: 10
+      until: jenkins_password.rc == 0
+
+    - name: Show Jenkins initial password
+      debug:
+        msg: "Jenkins initial password: {{ jenkins_password.stdout }}"

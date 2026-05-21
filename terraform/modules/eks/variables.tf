@@ -1,0 +1,10 @@
+variable "project_name"           { type = string }
+variable "environment"            { type = string }
+variable "eks_cluster_name"       { type = string }
+variable "eks_cluster_version"    { type = string }
+variable "eks_node_instance_type" { type = string }
+variable "eks_node_desired_size"  { type = number }
+variable "eks_node_min_size"      { type = number }
+variable "eks_node_max_size"      { type = number }
+variable "private_subnet_ids"     { type = list(string) }
+variable "eks_cluster_sg_id"      { type = string }
